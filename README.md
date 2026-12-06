@@ -1,115 +1,139 @@
 # Quizzer
 
-Quizzer is a web application that leverages Google's Gemini Pro AI to automatically generate Google Forms quizzes from uploaded source materials (PDFs, text files, etc.).
+Generate Google Forms quizzes from PDF and TXT source material using Gemini.
+The client uses React/TypeScript; the server uses Express/TypeScript.
 
-## Features
+**Status: experimental.** Intended for trusted local use by one operator.
+The application is not ready for public or multi-user hosting. Review generated
+questions and answer keys before using them with learners.
 
--   **AI-Powered Generation**: Uses Gemini Pro to analyze content and generate relevant quiz questions.
--   **Google Forms Integration**: Automatically creates formatted Google Forms with the generated questions.
--   **Source Material Support**: Upload PDFs or text documents as context for the quiz.
--   **Customizable**: Configure quiz difficulty, question count, and strict formatting rules.
--   **Modern UI**: Clean, responsive interface built with React and Tailwind CSS.
+## Requirements
 
-## Project Structure
+- A supported Node.js LTS release compatible with Vite 7 (minimum Node 22.12).
+- npm; both applications have committed npm lockfiles.
+- A Gemini API key, Google OAuth web credentials, and a Google Cloud project with
+  the Google Forms and Google Drive APIs enabled.
 
-This is a monorepo containing both the client and server applications:
+Real generation calls external Google services, requires your own credentials,
+and may incur API charges. Unit tests use mocks and need no Google credentials.
 
--   `client/`: React frontend application (Vite + Tailwind CSS)
--   `server/`: Node.js/Express backend application
+## Local setup
 
-## getting Started
+```sh
+git clone https://github.com/sashanka/quizzer.git
+cd quizzer
+npm --prefix server ci
+npm --prefix client ci
+cp server/.env.example server/.env
+```
 
-### Prerequisites
-
--   Node.js (v18 or higher)
--   npm or yarn
--   A Google Cloud Project with Gemini API and Google Forms API enabled.
--   Google Cloud OAuth credentials.
-
-### Installation
-
-1.  **Clone the repository:**
-    ```bash
-    git clone https://github.com/yourusername/quizzer.git
-    cd quizzer
-    ```
-
-2.  **Setup Server:**
-    ```bash
-    cd server
-    npm install
-    cp .env.example .env
-    ```
-    *Edit `server/.env` with your API keys and credentials.*
-
-### Configuration (.env)
-
-You must configure the following variables in `server/.env` for the application to work:
+Configure `server/.env` without committing credentials:
 
 ```ini
 PORT=3000
-
-# Gemini API Key
-GEMINI_API_KEY=your_gemini_api_key_here
-
-# Google OAuth Credentials
-GOOGLE_CLIENT_ID=your_client_id.apps.googleusercontent.com
-GOOGLE_CLIENT_SECRET=your_client_secret
+GEMINI_API_KEY=your_gemini_api_key
+GOOGLE_CLIENT_ID=your_oauth_client_id
+GOOGLE_CLIENT_SECRET=your_oauth_client_secret
 GOOGLE_REDIRECT_URI=http://localhost:3000/api/auth/google/callback
+GOOGLE_REFRESH_TOKEN=
 ```
 
-### How to get API Keys
+1. Create a Gemini key in [Google AI Studio](https://aistudio.google.com/).
+2. In [Google Cloud Console](https://console.cloud.google.com/), enable the
+   **Google Forms API** and **Google Drive API**.
+3. Configure the OAuth consent screen. Add your Google account as a test user
+   if the application is in testing mode.
+4. Create an OAuth **Web application** client and register exactly
+   `http://localhost:3000/api/auth/google/callback` as its redirect URI.
+5. Add the client ID and secret to `server/.env`.
+6. Start the server **from its own directory**:
 
-#### 1. Gemini API Key
-1.  Go to [Google AI Studio](https://aistudio.google.com/).
-2.  Click **"Get API key"** in the sidebar.
-3.  Click **"Create API key"** and copy the string.
-4.  Paste it into `.env` as `GEMINI_API_KEY`.
+   ```sh
+   cd server
+   npm run dev
+   ```
 
-#### 2. Google OAuth Credentials & Forms API
-1.  Go to the [Google Cloud Console](https://console.cloud.google.com/).
-2.  **Create a new project** (or select an existing one).
-3.  **Enable APIs**:
-    -   Go to **APIs & Services > Library**.
-    -   Search for **"Google Forms API"** and enable it.
-    -   Search for **"Google Drive API"** and enable it.
-4.  **Configure OAuth Consent Screen**:
-    -   Go to **APIs & Services > OAuth consent screen**.
-    -   Select **External** (for testing) or **Internal** (if Google Workspace).
-    -   Fill in required fields (App name: "Quizzer", User support email, etc.).
-    -   Add **Scopes**: `.../auth/forms.body` and `.../auth/drive.file`.
-    -   Add **Test Users**: Add your own Google email address so you can log in.
-5.  **Create Credentials**:
-    -   Go to **APIs & Services > Credentials**.
-    -   Click **Create Credentials > OAuth client ID**.
-    -   Application type: **Web application**.
-    -   Name: "Quizzer Client".
-    -   **Authorized redirect URIs**: Add `http://localhost:3000/api/auth/google/callback`.
-    -   Click **Create**.
-6.  Copy the **Client ID** and **Client Secret** into your `.env` file.
+7. Open `http://localhost:3000/api/auth/google` locally and authorize the requested
+   Forms/Drive scopes. Copy the returned token into `GOOGLE_REFRESH_TOKEN` in
+   `server/.env` and restart the server.
 
-3.  **Setup Client:**
-    ```bash
-    cd ../client
-    npm install
-    ```
+**Credential limitation:** the current OAuth callback displays and logs the
+refresh token. Keep setup local and private. Never attach callback screenshots
+or logs to issues. Secure setup is tracked in the [roadmap](docs/ROADMAP.md).
 
-### Running the Application
+In another terminal, from the repository root:
 
-1.  **Start the Server:**
-    ```bash
-    cd server
-    npm run dev
-    ```
+```sh
+cd client
+npm run dev
+```
 
-2.  **Start the Client:**
-    ```bash
-    cd client
-    npm run dev
-    ```
+Open `http://localhost:5173`, attach a PDF or TXT file, and edit the instructions
+to match your material. The existing default prompt targets a specific
+curriculum; it is not a general-purpose template.
 
-3.  Open http://localhost:5173 to view the app.
+## Developer checks
+
+From the repository root, after installing dependencies:
+
+```sh
+npm --prefix server run lint
+npm --prefix server test -- --runInBand
+npm --prefix server run build
+npm --prefix client run lint
+npm --prefix client run build
+```
+
+Server tests mock Gemini and Forms; they do not establish live API compatibility
+or question accuracy. There is currently no client test suite or credential-free
+interactive demo. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Project layout
+
+| Path | Purpose |
+| --- | --- |
+| `client/src/components/QuizGenerator.tsx` | Upload and generation UI |
+| `server/src/routes.ts` | HTTP routes, uploads, OAuth setup |
+| `server/src/services/` | Gemini generation and Google Forms export |
+| `server/src/config/` | Instructions, output schema, environment configuration |
+| `server/schemas/` | Additional output schema representation |
+| `server/output/` | Committed sample outputs; runtime also writes here |
+
+Read [architecture and data handling](docs/ARCHITECTURE.md) before changing the
+request flow.
+
+## Known limitations
+
+- The configured Gemini SDK/model needs modernization. Installation and mocked
+  unit tests do not verify that the selected model is available.
+- Forms errors on `main` can return a placeholder success URL.
+  [PR #1](https://github.com/sashanka/quizzer/pull/1) proposes a fix and additional
+  features; they are not default-branch behavior until merged.
+- Verify generated forms' publication state and responder access.
+- There is no application-level authentication, quota, or explicit upload-size
+  limit. Do not expose the server publicly.
+- Scanned PDFs may yield no text; OCR is not implemented.
+- Generated content is logged and saved locally. Parsing failures can leave
+  temporary uploads. Assess the data flow and provider terms before submitting
+  confidential or student-identifying material.
+- The frontend API address is hardcoded to `localhost:3000`.
+- The server start command runs TypeScript through development tooling.
+  Production packaging is not provided.
+
+These are planned improvements, not completed safeguards. See the
+[roadmap and release acceptance criteria](docs/ROADMAP.md).
+
+## Help and contributions
+
+Search [issues](https://github.com/sashanka/quizzer/issues) and open pull requests
+before starting. Include versions, reproduction steps, and sanitized errors.
+Exclude credentials and private source documents.
+
+Follow [CONTRIBUTING.md](CONTRIBUTING.md) for changes and [SECURITY.md](SECURITY.md)
+for security-sensitive reports.
 
 ## License
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+The software uses the [MIT license](LICENSE). Preserve license and copyright
+notices when redistributing it. Google services have separate terms; this
+repository does not grant rights to documents you upload.
