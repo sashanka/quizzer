@@ -1,3 +1,4 @@
+import { parseQuiz } from '../domain/quiz';
 import { google } from 'googleapis';
 import { OAuth2Client } from 'google-auth-library';
 import { GoogleAuth } from 'google-auth-library';
@@ -39,22 +40,8 @@ const forms = google.forms({
   auth: authClient,
 });
 
-interface QuizJson {
-  title: string;
-  description?: string;
-  sections?: {
-    title?: string;
-    description?: string;
-    questions: {
-      type: string;
-      question: string;
-      options?: string[];
-      answer: string | boolean;
-    }[];
-  }[];
-}
-
-export const createGoogleForm = async (quizJson: QuizJson) => {
+export const createGoogleForm = async (input: unknown) => {
+  const quizJson = parseQuiz(input);
   try {
     // 1. Create a new form
     const createResponse = await forms.forms.create({
@@ -129,22 +116,6 @@ export const createGoogleForm = async (quizJson: QuizJson) => {
 
       for (const q of questions) {
         const answerStr = String(q.answer);
-
-        // Validation: Ensure answer matches one of the options for choice-based questions
-        if (q.type === 'multiple_choice' && q.options) {
-          if (!q.options.includes(answerStr)) {
-            console.warn(`SKIPPING Question: "${q.question}". Reason: Answer "${answerStr}" not found in options: [${q.options.join(', ')}]`);
-            continue;
-          }
-        } else if (q.type === 'true_false') {
-          // Google Forms requires exact match for options
-          const validOptions = ['True', 'False'];
-          if (!validOptions.includes(answerStr)) {
-            console.warn(`SKIPPING Question: "${q.question}". Reason: Answer "${answerStr}" is not "True" or "False".`);
-            continue;
-          }
-        }
-
 
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const item: any = {
