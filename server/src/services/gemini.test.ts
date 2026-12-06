@@ -1,34 +1,64 @@
 import { generateQuiz } from './gemini';
-// Mock the secrets config
-jest.mock('../config/secrets', () => ({
-  GEMINI_API_KEY: 'test-key',
-  DEFAULT_SYSTEM_PROMPT: 'test prompt'
+import { GoogleGenerativeAI } from '@google/generative-ai';
+
+jest.mock('../config/secrets', () => ({ GEMINI_API_KEY: 'test-key' }));
+
+jest.mock('@google/generative-ai', () => ({
+  GoogleGenerativeAI: jest.fn().mockImplementation(() => ({
+    getGenerativeModel: jest.fn().mockReturnValue({
+      generateContent: jest.fn(),
+    }),
+  })),
+  SchemaType: { OBJECT: 'OBJECT', STRING: 'STRING', ARRAY: 'ARRAY', BOOLEAN: 'BOOLEAN' },
 }));
 
-// Mock the GoogleGenerativeAI class
-jest.mock('@google/generative-ai', () => {
-  return {
-    GoogleGenerativeAI: jest.fn().mockImplementation(() => ({
-      getGenerativeModel: jest.fn().mockImplementation(() => ({
-        generateContent: jest.fn().mockResolvedValue({
-          response: {
-            text: jest.fn().mockReturnValue('{"title": "Mock Quiz"}')
-          }
-        })
-      }))
-    })),
-    SchemaType: {
-      OBJECT: 'OBJECT',
-      STRING: 'STRING',
-      ARRAY: 'ARRAY',
-      BOOLEAN: 'BOOLEAN'
-    }
-  };
-});
+const validQuiz = {
+  title: 'Synthetic Quiz',
+  sections: [{
+    questions: [{
+      type: 'multiple_choice', question: 'Choose A.', options: ['A', 'B'], answer: 'A',
+    }],
+  }],
+};
+
+function generateContentMock() {
+  const client = jest.mocked(GoogleGenerativeAI).mock.results[0].value;
+  return client.getGenerativeModel.mock.results[0].value.generateContent as jest.Mock;
+}
 
 describe('Gemini Service', () => {
-  it('should generate a quiz JSON', async () => {
-    const result = await generateQuiz('test content');
-    expect(result).toEqual({ title: 'Mock Quiz' });
+  beforeEach(() => {
+    generateContentMock().mockReset();
+  });
+
+  it('returns a validated quiz', async () => {
+    generateContentMock().mockResolvedValue({
+      response: { text: () => JSON.stringify(validQuiz) },
+    });
+    expect(await generateQuiz('synthetic content')).toEqual(validQuiz);
+  });
+
+  it('rejects parseable JSON that does not describe a complete quiz', async () => {
+    generateContentMock().mockResolvedValue({
+      response: { text: () => '{"title":"Incomplete"}' },
+    });
+    await expect(generateQuiz('synthetic content')).rejects.toThrow('Invalid quiz: sections');
+  });
+
+  it('rejects an answer key that does not match the choices', async () => {
+    generateContentMock().mockResolvedValue({
+      response: { text: () => JSON.stringify({
+        ...validQuiz,
+        sections: [{ questions: [{
+          type: 'multiple_choice', question: 'Choose A.', options: ['A', 'B'], answer: 'C',
+        }] }],
+      }) },
+    });
+    await expect(generateQuiz('synthetic content')).rejects.toThrow('sections[0].questions[0].answer');
+  });
+
+  it('rejects malformed JSON', async () => {
+    generateContentMock().mockResolvedValue({ response: { text: () => '{broken' } });
+    await expect(generateQuiz('synthetic content')).rejects.toThrow();
   });
 });

@@ -1,4 +1,5 @@
 import { createGoogleForm } from './googleForms';
+import { google } from 'googleapis';
 
 
 jest.mock('googleapis', () => {
@@ -48,25 +49,48 @@ describe('Google Forms Service - failure surfacing', () => {
   };
 
   afterEach(() => {
-    const { google } = require('googleapis');
-    google.forms().forms.create.mockResolvedValue({
+    formsMock().create.mockResolvedValue({
       data: { formId: 'test-form-id', responderUri: 'http://test-form' }
     });
   });
 
   it('throws instead of returning a mock URL when form creation fails', async () => {
-    const { google } = require('googleapis');
-    google.forms().forms.create.mockRejectedValueOnce(new Error('boom'));
+    formsMock().create.mockRejectedValueOnce(new Error('boom'));
 
     await expect(createGoogleForm(quizJson)).rejects.toThrow('boom');
   });
 
   it('throws a re-authorization message when the refresh token is invalid', async () => {
-    const { google } = require('googleapis');
     const authError: Error & { response?: unknown } = new Error('invalid_grant');
     authError.response = { data: { error: 'invalid_grant' } };
-    google.forms().forms.create.mockRejectedValueOnce(authError);
+    formsMock().create.mockRejectedValueOnce(authError);
 
     await expect(createGoogleForm(quizJson)).rejects.toThrow(/\/api\/auth\/google/);
+  });
+});
+
+function formsMock() {
+  return jest.mocked(google.forms).mock.results[0].value.forms as {
+    create: jest.Mock;
+    batchUpdate: jest.Mock;
+  };
+}
+
+describe('Google Forms validation boundary', () => {
+  beforeEach(() => {
+    formsMock().create.mockClear();
+    formsMock().batchUpdate.mockClear();
+  });
+
+  it.each([
+    { title: 'No sections' },
+    { title: 'Empty sections', sections: [] },
+    { title: 'Wrong key', sections: [{ questions: [{
+      type: 'multiple_choice', question: 'Choose A.', options: ['A', 'B'], answer: 'C',
+    }] }] },
+  ])('rejects invalid input before creating or updating a form %#', async input => {
+    await expect(createGoogleForm(input)).rejects.toThrow('Invalid quiz:');
+    expect(formsMock().create).not.toHaveBeenCalled();
+    expect(formsMock().batchUpdate).not.toHaveBeenCalled();
   });
 });

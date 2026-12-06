@@ -1,4 +1,5 @@
 import { SchemaType, Schema } from "@google/generative-ai";
+import { QUESTION_TYPES } from '../domain/quiz';
 
 export const OUTPUT_SCHEMA: Schema = {
   type: SchemaType.OBJECT,
@@ -32,7 +33,7 @@ export const OUTPUT_SCHEMA: Schema = {
                 type: {
                   type: SchemaType.STRING,
                   format: "enum",
-                  enum: ["multiple_choice", "true_false", "short_answer", "long_answer", "fill_in_blank"],
+                  enum: [...QUESTION_TYPES],
                   description: "The type of question.",
                 },
                 question: {

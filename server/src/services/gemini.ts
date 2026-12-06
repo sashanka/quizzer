@@ -1,3 +1,4 @@
+import { parseQuiz, QuizValidationError } from '../domain/quiz';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import { GEMINI_API_KEY } from '../config/secrets';
 import { DEFAULT_SYSTEM_PROMPT } from '../config/defaultPrompt';
@@ -30,21 +31,19 @@ ${content}
     const response = await result.response;
     const text = response.text();
 
-    console.log('Gemini raw response:', text);
-
     // Clean the text before parsing
     const cleanedText = cleanJsonString(text);
-    console.log('Gemini cleaned response:', cleanedText.substring(0, 200) + '...');
 
+    let parsed: unknown;
     try {
-      return JSON.parse(cleanedText);
-    } catch (parseError) {
-      console.error('JSON Parse Error:', parseError);
-      console.error('Failed Text Content:', text);
+      parsed = JSON.parse(cleanedText);
+    } catch {
       throw new Error('Received invalid JSON from Gemini');
     }
+    return parseQuiz(parsed);
 
   } catch (error) {
+    if (error instanceof QuizValidationError) throw error;
     console.error('Error generating quiz:', error);
     throw new Error('Failed to generate quiz with Gemini');
   }
