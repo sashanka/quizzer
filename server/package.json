@@ -38,5 +38,14 @@
     "ts-node": "^10.9.2",
     "typescript": "^5.4.5",
     "typescript-eslint": "^8.53.0"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sashanka/quizzer.git",
+    "directory": "server"
+  },
+  "engines": {
+    "node": "^22.12.0 || ^24.0.0"
   }
 }
