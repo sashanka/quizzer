@@ -1,4 +1,4 @@
-import { SchemaType, Schema } from "@google/generative-ai";
+import { Type as SchemaType, type Schema } from '@google/genai';
 import { QUESTION_TYPES } from '../domain/quiz';
 
 export const OUTPUT_SCHEMA: Schema = {
@@ -32,7 +32,6 @@ export const OUTPUT_SCHEMA: Schema = {
               properties: {
                 type: {
                   type: SchemaType.STRING,
-                  format: "enum",
                   enum: [...QUESTION_TYPES],
                   description: "The type of question.",
                 },

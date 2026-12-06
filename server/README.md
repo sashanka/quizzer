@@ -40,6 +40,20 @@ question counts. Review questions and answer keys before using the assessment.
 External Google failures can still leave a partially created form; this contract
 only prevents invalid local data from triggering form creation.
 
+## Gemini configuration
+
+Generation uses the maintained `@google/genai` SDK. Configure `GEMINI_API_KEY`
+and optionally `GEMINI_MODEL` in `server/.env`; the default is
+`gemini-2.5-flash-lite`. Confirm model availability for your project and update
+this setting as provider models change. Requests have a 60-second provider
+HTTP timeout. Empty/blocked responses, malformed JSON, invalid assessments, and
+provider failures are reported as errors. No raw provider payload is logged by
+the generation service.
+
+Mocked tests verify the SDK request/response contract, not live model availability
+or question accuracy. A live check requires your own credentials and may incur
+charges.
+
 ## Checks
 
 From this directory:

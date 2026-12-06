@@ -1,57 +1,46 @@
-import { parseQuiz, QuizValidationError } from '../domain/quiz';
-import { GoogleGenerativeAI } from '@google/generative-ai';
-import { GEMINI_API_KEY } from '../config/secrets';
+import { GoogleGenAI } from '@google/genai';
+import { GEMINI_API_KEY, GEMINI_MODEL } from '../config/secrets';
 import { DEFAULT_SYSTEM_PROMPT } from '../config/defaultPrompt';
 import { OUTPUT_SCHEMA } from '../config/outputFormat';
-
-// Initialize Gemini
-const genAI = new GoogleGenerativeAI(GEMINI_API_KEY || '');
-const model = genAI.getGenerativeModel({
-  model: 'gemini-2.5-flash',
-  generationConfig: {
-    responseMimeType: 'application/json',
-    responseSchema: OUTPUT_SCHEMA,
-  }
-});
+import { parseQuiz } from '../domain/quiz';
 
 export const generateQuiz = async (content: string, customPrompt?: string) => {
-  if (!GEMINI_API_KEY) {
-    throw new Error('GEMINI_API_KEY is not configured');
-  }
+  if (!GEMINI_API_KEY) throw new Error('GEMINI_API_KEY is not configured');
 
-  const prompt = `
-${customPrompt || DEFAULT_SYSTEM_PROMPT}
+  const prompt = `${customPrompt || DEFAULT_SYSTEM_PROMPT}
 
 Content to generate quiz from:
-${content}
-`;
+${content}`;
 
+  let text: string | undefined;
   try {
-    const result = await model.generateContent(prompt);
-    const response = await result.response;
-    const text = response.text();
-
-    // Clean the text before parsing
-    const cleanedText = cleanJsonString(text);
-
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(cleanedText);
-    } catch {
-      throw new Error('Received invalid JSON from Gemini');
-    }
-    return parseQuiz(parsed);
-
-  } catch (error) {
-    if (error instanceof QuizValidationError) throw error;
-    console.error('Error generating quiz:', error);
-    throw new Error('Failed to generate quiz with Gemini');
+    const client = new GoogleGenAI({
+      apiKey: GEMINI_API_KEY,
+      httpOptions: { timeout: 60_000 },
+    });
+    const response = await client.models.generateContent({
+      model: GEMINI_MODEL,
+      contents: prompt,
+      config: {
+        responseMimeType: 'application/json',
+        responseSchema: OUTPUT_SCHEMA,
+      },
+    });
+    text = response.text;
+  } catch {
+    // Provider errors can include request data or credentials. Return a bounded,
+    // operator-actionable message rather than logging the provider object.
+    throw new Error('Gemini generation failed. Check GEMINI_MODEL, credentials, and provider availability.');
   }
-};
 
-function cleanJsonString(text: string): string {
-  // Remove markdown code blocks
-  const cleaned = text.replace(/```json/g, '').replace(/```/g, '');
-  // Remove potentially harmful leading/trailing whitespace
-  return cleaned.trim();
-}
+  if (!text?.trim()) throw new Error('Gemini returned no quiz content');
+
+  let parsed: unknown;
+  try {
+    const cleaned = text.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+    parsed = JSON.parse(cleaned);
+  } catch {
+    throw new Error('Gemini returned malformed quiz JSON');
+  }
+  return parseQuiz(parsed);
+};
