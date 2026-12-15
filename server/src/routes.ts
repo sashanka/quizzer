@@ -1,10 +1,12 @@
 import express from 'express';
 import multer from 'multer';
-import { generateQuiz } from './services/gemini';
+import { generateQuiz, generateDeck } from './services/gemini';
 import { createGoogleForm } from './services/googleForms';
 import { DEFAULT_SYSTEM_PROMPT } from './config/defaultPrompt';
+import { DEFAULT_DECK_PROMPT } from './config/deckPrompt';
 import pdfParse from 'pdf-parse';
 import fs from 'fs';
+import path from 'path';
 
 import { google } from 'googleapis';
 
@@ -24,7 +26,7 @@ const toClientError = (error: unknown, fallback: string): string =>
   error instanceof Error && error.message ? error.message : fallback;
 
 router.get('/config', (req, res) => {
-  res.json({ defaultPrompt: DEFAULT_SYSTEM_PROMPT });
+  res.json({ defaultPrompt: DEFAULT_SYSTEM_PROMPT, deckPrompt: DEFAULT_DECK_PROMPT });
 });
 
 router.get('/flashcards', (req, res) => {
@@ -228,6 +230,44 @@ router.post('/generate-quiz', upload.single('file'), async (req, res) => {
   } catch (error) {
     console.error('Error processing request:', error);
     res.status(500).json({ error: toClientError(error, 'Failed to generate quiz') });
+  }
+});
+
+// Flashcards share the quiz upload path - same multer handling, same PDF
+// extraction - but go to Gemini with a card schema and land on disk instead
+// of in Google Forms.
+router.post('/generate-deck', upload.single('file'), async (req, res) => {
+  try {
+    const file = req.file;
+    const { prompt } = req.body;
+
+    if (!file) {
+      return res.status(400).json({ error: 'No file uploaded' });
+    }
+
+    let content = '';
+    if (file.mimetype === 'application/pdf') {
+      content = (await pdfParse(fs.readFileSync(file.path))).text;
+    } else {
+      content = fs.readFileSync(file.path, 'utf-8');
+    }
+
+    const deck = await generateDeck(content, prompt);
+    console.log(`Deck generated: ${deck.cards.length} cards`);
+
+    const outputDir = path.join('output', 'decks');
+    fs.mkdirSync(outputDir, { recursive: true });
+
+    const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const safeTitle = (deck.title || 'untitled').replace(/[^a-z0-9]/gi, '_').toLowerCase();
+    const filename = `${safeTitle}_${timestamp}.json`;
+    fs.writeFileSync(path.join(outputDir, filename), JSON.stringify(deck, null, 2));
+    console.log(`Deck saved to ${path.join(outputDir, filename)}`);
+
+    res.json({ success: true, filename, deck });
+  } catch (error) {
+    console.error('Error generating deck:', error);
+    res.status(500).json({ error: toClientError(error, 'Failed to generate flashcards') });
   }
 });
 
