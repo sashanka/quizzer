@@ -44,13 +44,16 @@ export default function Flashcards() {
     setFlipped(false);
   };
 
-  const publish = useCallback(async () => {
+  const publish = useCallback(async (deck: Deck) => {
     setPublishing(true);
     setError(null);
     setPublished(null);
     try {
-      const res = await axios.post(`${API}/publish`);
+      const res = await axios.post(`${API}/publish/${encodeURIComponent(deck.id)}`);
       setPublished(res.data);
+      // Published decks leave the preview queue.
+      setDecks(cur => (cur ?? []).filter(d => d.id !== deck.id));
+      setActive(null);
     } catch (err) {
       const msg = axios.isAxiosError(err)
         ? (err.response?.data as { error?: string } | undefined)?.error
@@ -79,9 +82,10 @@ export default function Flashcards() {
 
         {decks?.length === 0 && (
           <div className="rounded-lg border border-dashed p-10 text-center space-y-1">
-            <p className="font-medium">No decks yet</p>
+            <p className="font-medium">No decks to preview</p>
             <p className="text-sm text-muted-foreground">
-              Generate one from the Quiz Generator tab with Flashcards selected.
+              Everything you have generated is published. Make another from the
+              Quiz Generator tab with Flashcards selected.
             </p>
           </div>
         )}
@@ -104,45 +108,21 @@ export default function Flashcards() {
           ))}
         </div>
 
-        {!!decks?.length && (
-          <div className="rounded-lg border p-5 space-y-3">
-            <div>
-              <h3 className="font-medium">Publish for sharing</h3>
-              <p className="text-sm text-muted-foreground mt-1">
-                Builds the study page from every deck above and pushes it. Preview first —
-                publishing puts these decks on a public page.
-              </p>
-            </div>
-            <button
-              onClick={publish}
-              disabled={publishing}
-              className={
-                "w-full py-3 rounded-lg font-medium transition-colors " +
-                (publishing
-                  ? "bg-muted text-muted-foreground cursor-not-allowed"
-                  : "bg-primary text-primary-foreground hover:bg-primary/90")
-              }
-            >
-              {publishing ? "Publishing…" : "Publish"}
-            </button>
-
-            {error && (
-              <p className="text-sm text-destructive">{error}</p>
-            )}
-
+        {(error || published) && (
+          <div className="rounded-lg border p-4 text-sm space-y-1">
+            {error && <p className="text-destructive">{error}</p>}
             {published && (
-              <div className="text-sm space-y-1 rounded-md bg-green-500/10 border border-green-500/20 p-3">
+              <>
                 <p className="font-medium text-green-700 dark:text-green-400">
-                  {published.committed
-                    ? `Published ${published.decks} deck${published.decks === 1 ? "" : "s"}, ${published.cards} cards.`
-                    : "Already up to date — nothing new to build."}
+                  Published. The page now carries {published.decks}{' '}
+                  deck{published.decks === 1 ? '' : 's'}, {published.cards} cards.
                 </p>
                 {published.live ? (
                   <p>
-                    Live at{" "}
-                    <a className="underline" href={published.url ?? "#"} target="_blank" rel="noreferrer">
+                    Live at{' '}
+                    <a className="underline" href={published.url ?? '#'} target="_blank" rel="noreferrer">
                       {published.url}
-                    </a>{" "}
+                    </a>{' '}
                     (allow a minute for GitHub Pages).
                   </p>
                 ) : (
@@ -151,10 +131,11 @@ export default function Flashcards() {
                     merged into <code>main</code> and GitHub Pages is enabled.
                   </p>
                 )}
-              </div>
+              </>
             )}
           </div>
         )}
+
       </div>
     );
   }
@@ -220,6 +201,30 @@ export default function Flashcards() {
             Preview only — progress is not saved here. The published page tracks what your
             reader keeps missing.
           </p>
+
+          <div className="rounded-lg border p-5 space-y-3">
+            <div>
+              <h3 className="font-medium">Publish this deck</h3>
+              <p className="text-sm text-muted-foreground mt-1">
+                Adds <span className="text-foreground">{active.title}</span> to the shared study
+                page and removes it from this list. Read the cards above first — publishing puts
+                them in front of your reader.
+              </p>
+            </div>
+            <button
+              onClick={() => publish(active)}
+              disabled={publishing}
+              className={
+                "w-full py-3 rounded-lg font-medium transition-colors " +
+                (publishing
+                  ? "bg-muted text-muted-foreground cursor-not-allowed"
+                  : "bg-primary text-primary-foreground hover:bg-primary/90")
+              }
+            >
+              {publishing ? "Publishing…" : `Publish ${active.cards.length} cards`}
+            </button>
+            {error && <p className="text-sm text-destructive">{error}</p>}
+          </div>
         </>
       )}
     </div>
