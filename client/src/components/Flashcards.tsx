@@ -1,24 +1,17 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import axios from "axios";
 
-interface Card {
-  question: string;
-  answer: string;
-  chapter: string;
+interface Card { front: string; back: string; chapter: string; id: string }
+interface Deck { id: string; title: string; description?: string; cards: Card[] }
+
+interface PublishResult {
+  decks: number; cards: number; branch: string;
+  committed: boolean; live: boolean; url: string | null;
 }
 
-interface Section {
-  title: string;
-  questions: { question: string; answer: string }[];
-}
+const API = "http://localhost:3000/api";
 
-interface FlashcardsData {
-  title: string;
-  subtitle: string;
-  sections: Section[];
-}
-
-function shuffle(arr: Card[]) {
+function shuffle<T>(arr: T[]): T[] {
   const a = [...arr];
   for (let i = a.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
@@ -28,160 +21,206 @@ function shuffle(arr: Card[]) {
 }
 
 export default function Flashcards() {
-  const [data, setData] = useState<FlashcardsData | null>(null);
-  const [chapter, setChapter] = useState("All");
-  const [deck, setDeck] = useState<Card[]>([]);
+  const [decks, setDecks] = useState<Deck[] | null>(null);
+  const [active, setActive] = useState<Deck | null>(null);
+  const [queue, setQueue] = useState<Card[]>([]);
   const [idx, setIdx] = useState(0);
   const [flipped, setFlipped] = useState(false);
-  const [score, setScore] = useState({ known: 0, learning: 0 });
+
+  const [publishing, setPublishing] = useState(false);
+  const [published, setPublished] = useState<PublishResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    axios.get("/api/flashcards").then(res => {
-      const d: FlashcardsData = res.data;
-      setData(d);
-      const all = d.sections.flatMap(s => s.questions.map(q => ({ ...q, chapter: s.title })));
-      setDeck(shuffle(all));
-    });
+    axios.get(`${API}/decks`)
+      .then(res => setDecks(res.data.decks))
+      .catch(() => setDecks([]));
   }, []);
 
-  if (!data) {
+  const open = (d: Deck) => {
+    setActive(d);
+    setQueue(shuffle(d.cards));
+    setIdx(0);
+    setFlipped(false);
+  };
+
+  const publish = useCallback(async () => {
+    setPublishing(true);
+    setError(null);
+    setPublished(null);
+    try {
+      const res = await axios.post(`${API}/publish`);
+      setPublished(res.data);
+    } catch (err) {
+      const msg = axios.isAxiosError(err)
+        ? (err.response?.data as { error?: string } | undefined)?.error
+        : undefined;
+      setError(msg || "Publish failed. Check the server logs.");
+    } finally {
+      setPublishing(false);
+    }
+  }, []);
+
+  const card = queue[idx];
+  const done = active && idx >= queue.length;
+
+  // ---- deck library ------------------------------------------------------
+  if (!active) {
     return (
-      <div style={{ minHeight: "100vh", background: "#1c1917", display: "flex", alignItems: "center", justifyContent: "center" }}>
-        <p style={{ color: "#78716c", fontFamily: "Georgia, serif" }}>Loading…</p>
+      <div className="max-w-2xl mx-auto p-6 space-y-6">
+        <div className="text-center space-y-2">
+          <h2 className="text-3xl font-bold tracking-tight">Your Decks</h2>
+          <p className="text-muted-foreground text-sm">
+            Preview a deck before you publish it.
+          </p>
+        </div>
+
+        {decks === null && <p className="text-center text-muted-foreground">Loading…</p>}
+
+        {decks?.length === 0 && (
+          <div className="rounded-lg border border-dashed p-10 text-center space-y-1">
+            <p className="font-medium">No decks yet</p>
+            <p className="text-sm text-muted-foreground">
+              Generate one from the Quiz Generator tab with Flashcards selected.
+            </p>
+          </div>
+        )}
+
+        <div className="space-y-2">
+          {decks?.map(d => (
+            <button
+              key={d.id}
+              onClick={() => open(d)}
+              className="w-full text-left rounded-lg border bg-card hover:border-primary transition-colors p-4 flex items-center gap-4"
+            >
+              <span className="flex-1 min-w-0">
+                <span className="block font-medium">{d.title}</span>
+                <span className="block text-xs text-muted-foreground mt-0.5">
+                  {d.cards.length} {d.cards.length === 1 ? "card" : "cards"}
+                </span>
+              </span>
+              <span className="text-xs text-muted-foreground">Preview →</span>
+            </button>
+          ))}
+        </div>
+
+        {!!decks?.length && (
+          <div className="rounded-lg border p-5 space-y-3">
+            <div>
+              <h3 className="font-medium">Publish for sharing</h3>
+              <p className="text-sm text-muted-foreground mt-1">
+                Builds the study page from every deck above and pushes it. Preview first —
+                publishing puts these decks on a public page.
+              </p>
+            </div>
+            <button
+              onClick={publish}
+              disabled={publishing}
+              className={
+                "w-full py-3 rounded-lg font-medium transition-colors " +
+                (publishing
+                  ? "bg-muted text-muted-foreground cursor-not-allowed"
+                  : "bg-primary text-primary-foreground hover:bg-primary/90")
+              }
+            >
+              {publishing ? "Publishing…" : "Publish"}
+            </button>
+
+            {error && (
+              <p className="text-sm text-destructive">{error}</p>
+            )}
+
+            {published && (
+              <div className="text-sm space-y-1 rounded-md bg-green-500/10 border border-green-500/20 p-3">
+                <p className="font-medium text-green-700 dark:text-green-400">
+                  {published.committed
+                    ? `Published ${published.decks} deck${published.decks === 1 ? "" : "s"}, ${published.cards} cards.`
+                    : "Already up to date — nothing new to build."}
+                </p>
+                {published.live ? (
+                  <p>
+                    Live at{" "}
+                    <a className="underline" href={published.url ?? "#"} target="_blank" rel="noreferrer">
+                      {published.url}
+                    </a>{" "}
+                    (allow a minute for GitHub Pages).
+                  </p>
+                ) : (
+                  <p className="text-muted-foreground">
+                    Pushed to <code>{published.branch}</code>. It goes live once that branch is
+                    merged into <code>main</code> and GitHub Pages is enabled.
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+        )}
       </div>
     );
   }
 
-  const ALL: Card[] = data.sections.flatMap(s => s.questions.map(q => ({ ...q, chapter: s.title })));
-
-  const switchChapter = (ch: string) => {
-    const cards = ch === "All" ? ALL : ALL.filter(c => c.chapter === ch);
-    setChapter(ch);
-    setDeck(shuffle(cards));
-    setIdx(0);
-    setFlipped(false);
-    setScore({ known: 0, learning: 0 });
-  };
-
-  const advance = (result: "known" | "learning" | null) => {
-    if (result) setScore(s => ({ ...s, [result]: s[result] + 1 }));
-    setFlipped(false);
-    setTimeout(() => setIdx(i => i + 1), 200);
-  };
-
-  const restart = () => {
-    setDeck(d => shuffle(d));
-    setIdx(0);
-    setFlipped(false);
-    setScore({ known: 0, learning: 0 });
-  };
-
-  const card = deck[idx];
-  const done = idx >= deck.length;
-  const pct = deck.length ? (idx / deck.length) * 100 : 0;
-
+  // ---- preview -----------------------------------------------------------
   return (
-    <div style={{ minHeight: "100vh", background: "#1c1917", display: "flex", flexDirection: "column", alignItems: "center", padding: "28px 16px 48px", fontFamily: "Georgia, serif" }}>
-      <div style={{ textAlign: "center", marginBottom: 24 }}>
-        <div style={{ fontSize: 10, letterSpacing: 5, color: "#78716c", textTransform: "uppercase", marginBottom: 6 }}>Study Deck</div>
-        <h1 style={{ fontSize: "clamp(18px,4vw,30px)", color: "#fef3c7", margin: 0, fontWeight: "normal", letterSpacing: 1 }}>{data.title}</h1>
-        <p style={{ color: "#78716c", fontSize: 13, margin: "6px 0 0", fontStyle: "italic" }}>{data.subtitle} · {ALL.length} cards</p>
+    <div className="max-w-2xl mx-auto p-6 space-y-5">
+      <button onClick={() => setActive(null)} className="text-sm text-muted-foreground underline">
+        ← All decks
+      </button>
+
+      <div className="flex items-baseline justify-between">
+        <h2 className="text-xl font-semibold">{active.title}</h2>
+        <span className="text-sm text-muted-foreground tabular-nums">
+          {done ? "end" : `${idx + 1} / ${queue.length}`}
+        </span>
       </div>
 
-      {/* Chapter tabs */}
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 6, justifyContent: "center", maxWidth: 660, marginBottom: 28 }}>
-        {["All", ...data.sections.map(s => s.title)].map(ch => (
-          <button key={ch} onClick={() => switchChapter(ch)} style={{
-            padding: "4px 12px", borderRadius: 99, cursor: "pointer", fontSize: 11,
-            border: chapter === ch ? "1px solid #d97706" : "1px solid #44403c",
-            background: chapter === ch ? "rgba(217,119,6,0.15)" : "transparent",
-            color: chapter === ch ? "#fbbf24" : "#78716c",
-            transition: "all .15s"
-          }}>{ch === "All" ? "All" : ch.split(":")[0]}</button>
-        ))}
-      </div>
-
-      {/* Progress */}
-      <div style={{ width: "100%", maxWidth: 520, marginBottom: 20 }}>
-        <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: "#57534e", marginBottom: 6 }}>
-          <span>{done ? "Complete!" : `${idx + 1} / ${deck.length}`}</span>
-          <span><span style={{ color: "#4ade80" }}>✓ {score.known}</span>  <span style={{ color: "#f87171" }}>✗ {score.learning}</span></span>
+      {done ? (
+        <div className="rounded-xl border p-12 text-center space-y-4">
+          <p className="font-medium">You have seen every card.</p>
+          <button onClick={() => open(active)} className="text-sm underline">
+            Shuffle and preview again
+          </button>
         </div>
-        <div style={{ height: 3, background: "#292524", borderRadius: 2 }}>
-          <div style={{ height: "100%", width: pct + "%", background: "linear-gradient(90deg,#b45309,#f59e0b)", borderRadius: 2, transition: "width .4s" }} />
-        </div>
-      </div>
-
-      {/* Card */}
-      <div style={{ width: "100%", maxWidth: 520, perspective: 1200, marginBottom: 20 }}>
-        {!done ? (
-          <div onClick={() => setFlipped(f => !f)} style={{
-            position: "relative", height: 280, cursor: "pointer",
-            transformStyle: "preserve-3d",
-            transform: flipped ? "rotateY(180deg)" : "rotateY(0deg)",
-            transition: "transform .5s cubic-bezier(.4,0,.2,1)"
-          }}>
-            {/* Front */}
-            <div style={{
-              position: "absolute", inset: 0, backfaceVisibility: "hidden",
-              background: "linear-gradient(135deg,#292524,#1c1917)",
-              border: "1px solid #44403c", borderRadius: 10,
-              boxShadow: "0 20px 60px rgba(0,0,0,.5)",
-              display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "36px 40px"
-            }}>
-              <div style={{ fontSize: 9, letterSpacing: 4, color: "#d97706", textTransform: "uppercase", marginBottom: 20 }}>Question</div>
-              <p style={{ fontSize: "clamp(15px,2.5vw,19px)", color: "#fef3c7", textAlign: "center", lineHeight: 1.7, margin: 0 }}>{card.question}</p>
-              <div style={{ position: "absolute", bottom: 14, fontSize: 9, letterSpacing: 3, color: "#44403c" }}>TAP TO FLIP</div>
-              <div style={{ position: "absolute", top: 14, right: 16, fontSize: 9, color: "#57534e" }}>{card.chapter}</div>
-            </div>
-            {/* Back */}
-            <div style={{
-              position: "absolute", inset: 0, backfaceVisibility: "hidden",
-              transform: "rotateY(180deg)",
-              background: "linear-gradient(135deg,#14290f,#0f1f0a)",
-              border: "1px solid #365314", borderRadius: 10,
-              boxShadow: "0 20px 60px rgba(0,0,0,.5)",
-              display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "36px 40px"
-            }}>
-              <div style={{ fontSize: 9, letterSpacing: 4, color: "#4ade80", textTransform: "uppercase", marginBottom: 20 }}>Answer</div>
-              <p style={{ fontSize: "clamp(15px,2.5vw,19px)", color: "#dcfce7", textAlign: "center", lineHeight: 1.7, margin: 0 }}>{card.answer}</p>
-            </div>
+      ) : (
+        <>
+          <div
+            onClick={() => setFlipped(f => !f)}
+            className={
+              "rounded-xl border p-10 min-h-[260px] flex flex-col items-center justify-center text-center cursor-pointer transition-colors " +
+              (flipped ? "bg-green-500/5 border-green-500/30" : "bg-card")
+            }
+          >
+            <span className="text-[10px] tracking-[0.2em] uppercase text-muted-foreground mb-4">
+              {flipped ? "Answer" : "Question"}
+            </span>
+            <p className="text-lg leading-relaxed">{flipped ? card.back : card.front}</p>
+            {!flipped && (
+              <span className="text-[10px] tracking-[0.2em] text-muted-foreground mt-6">
+                CLICK TO FLIP
+              </span>
+            )}
           </div>
-        ) : (
-          <div style={{
-            height: 280, background: "linear-gradient(135deg,#14290f,#0f1f0a)",
-            border: "1px solid #365314", borderRadius: 10,
-            display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center"
-          }}>
-            <div style={{ fontSize: 40, marginBottom: 14 }}>🎉</div>
-            <p style={{ color: "#86efac", fontSize: 22, margin: "0 0 6px" }}>Deck Complete!</p>
-            <p style={{ color: "#4ade80", fontSize: 13, margin: "0 0 24px", fontStyle: "italic" }}>{score.known} known · {score.learning} still learning</p>
-            <button onClick={restart} style={{
-              padding: "10px 28px", background: "rgba(74,222,128,.1)", border: "1px solid #4ade80",
-              borderRadius: 6, color: "#4ade80", fontSize: 12, letterSpacing: 2, cursor: "pointer"
-            }}>SHUFFLE & RESTART</button>
-          </div>
-        )}
-      </div>
 
-      {/* Buttons */}
-      {!done && flipped && (
-        <div style={{ display: "flex", gap: 12 }}>
-          <button onClick={() => advance("learning")} style={{
-            padding: "10px 24px", background: "rgba(248,113,113,.08)", border: "1px solid #ef4444",
-            borderRadius: 6, color: "#f87171", fontSize: 12, letterSpacing: 1, cursor: "pointer"
-          }}>✗ Still Learning</button>
-          <button onClick={() => advance("known")} style={{
-            padding: "10px 24px", background: "rgba(74,222,128,.08)", border: "1px solid #4ade80",
-            borderRadius: 6, color: "#4ade80", fontSize: 12, letterSpacing: 1, cursor: "pointer"
-          }}>✓ Got It</button>
-        </div>
-      )}
-      {!done && !flipped && (
-        <button onClick={() => advance(null)} style={{
-          padding: "8px 20px", background: "transparent", border: "1px solid #44403c",
-          borderRadius: 6, color: "#57534e", fontSize: 11, cursor: "pointer"
-        }}>Skip →</button>
+          <div className="flex gap-3">
+            <button
+              onClick={() => { setFlipped(false); setIdx(i => i - 1); }}
+              disabled={idx === 0}
+              className="flex-1 py-3 rounded-lg border text-sm disabled:opacity-40"
+            >
+              ← Previous
+            </button>
+            <button
+              onClick={() => { setFlipped(false); setIdx(i => i + 1); }}
+              className="flex-1 py-3 rounded-lg border text-sm"
+            >
+              Next →
+            </button>
+          </div>
+
+          <p className="text-xs text-muted-foreground text-center">
+            Preview only — progress is not saved here. The published page tracks what your
+            reader keeps missing.
+          </p>
+        </>
       )}
     </div>
   );

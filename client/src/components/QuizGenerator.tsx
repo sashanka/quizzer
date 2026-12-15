@@ -5,7 +5,7 @@ import { cn } from '../lib/utils';
 
 type Mode = 'quiz' | 'flashcards';
 
-export const QuizGenerator = () => {
+export const QuizGenerator = ({ onDeckCreated }: { onDeckCreated?: () => void }) => {
   const [file, setFile] = useState<File | null>(null);
   const [mode, setMode] = useState<Mode>('quiz');
   const [prompt, setPrompt] = useState('');
@@ -223,9 +223,16 @@ export const QuizGenerator = () => {
             <h3 className="font-semibold text-lg">Deck Created</h3>
           </div>
           <p className="text-sm text-muted-foreground ml-1">
-            <span className="font-medium text-foreground">{deckResult.title}</span> — {deckResult.cards} cards,
-            saved to the Flashcards tab. Publish when you are ready to share it.
+            <span className="font-medium text-foreground">{deckResult.title}</span> — {deckResult.cards} cards.
+            Preview it before publishing.
           </p>
+          <button
+            onClick={onDeckCreated}
+            className="ml-1 inline-flex items-center gap-2 px-4 py-2 rounded-md bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 transition-colors"
+          >
+            Preview deck
+            <LinkIcon className="w-4 h-4" />
+          </button>
         </div>
       )}
 

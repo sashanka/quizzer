@@ -9,7 +9,7 @@
     "build": "tsc",
     "test": "jest",
     "lint": "eslint .",
-    "build:site": "ts-node scripts/buildSite.ts"
+    "build:site": "ts-node src/site/buildSite.ts"
   },
   "dependencies": {
     "@google/generative-ai": "^0.24.1",

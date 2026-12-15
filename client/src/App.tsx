@@ -28,7 +28,7 @@ function App() {
 
       {view === 'quiz' ? (
         <div className="flex flex-col items-center justify-center p-4">
-          <QuizGenerator />
+          <QuizGenerator onDeckCreated={() => setView('flashcards')} />
         </div>
       ) : (
         <Flashcards />

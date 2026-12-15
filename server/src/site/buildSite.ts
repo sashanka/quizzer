@@ -6,7 +6,7 @@
  */
 import fs from 'fs';
 import path from 'path';
-import { INTERVALS, MAX_BOX } from '../src/services/scheduler';
+import { INTERVALS, MAX_BOX } from '../services/scheduler';
 import { renderPage } from './pageTemplate';
 
 export interface SiteCard { front: string; back: string; chapter: string; id: string }

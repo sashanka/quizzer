@@ -4,6 +4,7 @@ import { generateQuiz, generateDeck } from './services/gemini';
 import { createGoogleForm } from './services/googleForms';
 import { DEFAULT_SYSTEM_PROMPT } from './config/defaultPrompt';
 import { DEFAULT_DECK_PROMPT } from './config/deckPrompt';
+import { listDecks, buildSite, git } from './services/decks';
 import pdfParse from 'pdf-parse';
 import fs from 'fs';
 import path from 'path';
@@ -268,6 +269,54 @@ router.post('/generate-deck', upload.single('file'), async (req, res) => {
   } catch (error) {
     console.error('Error generating deck:', error);
     res.status(500).json({ error: toClientError(error, 'Failed to generate flashcards') });
+  }
+});
+
+// The decks you have generated, for previewing before anything is published.
+router.get('/decks', (req, res) => {
+  try {
+    res.json({ decks: listDecks() });
+  } catch (error) {
+    console.error('Error listing decks:', error);
+    res.status(500).json({ error: toClientError(error, 'Failed to list decks') });
+  }
+});
+
+// Build the static site from the reviewed decks and push it. Only docs/ is
+// staged - a publish must never sweep up unrelated working-tree changes.
+router.post('/publish', (req, res) => {
+  try {
+    const { decks, cards } = buildSite();
+
+    git(['add', 'docs']);
+
+    let committed = false;
+    try {
+      git(['diff', '--cached', '--quiet']);
+    } catch {
+      // Non-zero exit from --quiet means there are staged changes.
+      git(['commit', '-m', `chore: publish study decks (${decks} decks, ${cards} cards)`]);
+      committed = true;
+    }
+
+    const branch = git(['rev-parse', '--abbrev-ref', 'HEAD']).trim();
+    // Push regardless: the build may be unchanged while an earlier publish
+    // commit is still sitting unpushed.
+    git(['push', 'origin', branch]);
+
+    const live = branch === 'main';
+    res.json({
+      success: true,
+      decks,
+      cards,
+      branch,
+      committed,
+      live,
+      url: live ? 'https://sashanka.github.io/quizzer/' : null,
+    });
+  } catch (error) {
+    console.error('Error publishing:', error);
+    res.status(500).json({ error: toClientError(error, 'Failed to publish') });
   }
 });
 
