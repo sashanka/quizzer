@@ -8,7 +8,8 @@
     "dev": "nodemon --watch 'src/**/*.ts' --exec 'ts-node' src/index.ts",
     "build": "tsc",
     "test": "jest",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "build:site": "ts-node scripts/buildSite.ts"
   },
   "dependencies": {
     "@google/generative-ai": "^0.24.1",
@@ -30,10 +31,12 @@
     "@types/multer": "^1.4.11",
     "@types/node": "^20.12.7",
     "@types/pdf-parse": "^1.1.5",
+    "@types/supertest": "^7.2.1",
     "eslint": "^9.39.2",
     "globals": "^17.0.0",
     "jest": "^29.7.0",
     "nodemon": "^3.1.0",
+    "supertest": "^7.3.2",
     "ts-jest": "^29.1.2",
     "ts-node": "^10.9.2",
     "typescript": "^5.4.5",
