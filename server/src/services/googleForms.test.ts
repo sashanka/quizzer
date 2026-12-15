@@ -70,3 +70,77 @@ describe('Google Forms Service - failure surfacing', () => {
     await expect(createGoogleForm(quizJson)).rejects.toThrow(/\/api\/auth\/google/);
   });
 });
+
+describe('Google Forms Service - question type casing', () => {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const itemsFrom = (batchUpdate: any) => {
+    const call = batchUpdate.mock.calls.find(
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (c: any) => c[0]?.requestBody?.requests?.some((r: any) => r.createItem)
+    );
+    return call ? call[0].requestBody.requests : [];
+  };
+
+  beforeEach(() => {
+    const { google } = require('googleapis');
+    google.forms().forms.batchUpdate.mockClear();
+  });
+
+  it('treats an uppercase MULTIPLE_CHOICE type as multiple choice', async () => {
+    const { google } = require('googleapis');
+    await createGoogleForm({
+      title: 'Casing Quiz',
+      sections: [{
+        questions: [{
+          type: 'MULTIPLE_CHOICE',
+          question: 'Pick one',
+          options: ['Right', 'Wrong'],
+          answer: 'Right',
+        }]
+      }]
+    });
+
+    const items = itemsFrom(google.forms().forms.batchUpdate);
+    expect(items).toHaveLength(1);
+    const question = items[0].createItem.item.questionItem.question;
+    expect(question.choiceQuestion).toEqual({
+      type: 'RADIO',
+      options: [{ value: 'Right' }, { value: 'Wrong' }],
+    });
+    expect(question.textQuestion).toBeUndefined();
+  });
+
+  it('treats an uppercase TRUE_FALSE type as a true/false choice', async () => {
+    const { google } = require('googleapis');
+    await createGoogleForm({
+      title: 'Casing Quiz',
+      sections: [{
+        questions: [{ type: 'TRUE_FALSE', question: 'Is it true?', answer: 'True' }]
+      }]
+    });
+
+    const items = itemsFrom(google.forms().forms.batchUpdate);
+    const question = items[0].createItem.item.questionItem.question;
+    expect(question.choiceQuestion).toEqual({
+      type: 'RADIO',
+      options: [{ value: 'True' }, { value: 'False' }],
+    });
+  });
+
+  it('still validates answers against options when the type is uppercase', async () => {
+    const { google } = require('googleapis');
+    await createGoogleForm({
+      title: 'Casing Quiz',
+      sections: [{
+        questions: [{
+          type: 'MULTIPLE_CHOICE',
+          question: 'Answer is not among the options',
+          options: ['A', 'B'],
+          answer: 'Z',
+        }]
+      }]
+    });
+
+    expect(itemsFrom(google.forms().forms.batchUpdate)).toHaveLength(0);
+  });
+});

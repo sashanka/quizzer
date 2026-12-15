@@ -129,14 +129,18 @@ export const createGoogleForm = async (quizJson: QuizJson) => {
 
       for (const q of questions) {
         const answerStr = String(q.answer);
+        // Question types arrive from Gemini and from hand-written JSON, which disagree
+        // on casing. Compare case-insensitively so an uppercase MULTIPLE_CHOICE is not
+        // silently built as a plain text question with its options discarded.
+        const type = String(q.type ?? '').trim().toLowerCase();
 
         // Validation: Ensure answer matches one of the options for choice-based questions
-        if (q.type === 'multiple_choice' && q.options) {
+        if (type === 'multiple_choice' && q.options) {
           if (!q.options.includes(answerStr)) {
             console.warn(`SKIPPING Question: "${q.question}". Reason: Answer "${answerStr}" not found in options: [${q.options.join(', ')}]`);
             continue;
           }
-        } else if (q.type === 'true_false') {
+        } else if (type === 'true_false') {
           // Google Forms requires exact match for options
           const validOptions = ['True', 'False'];
           if (!validOptions.includes(answerStr)) {
@@ -168,7 +172,7 @@ export const createGoogleForm = async (quizJson: QuizJson) => {
         };
 
         // Handle different types
-        if (q.type === 'multiple_choice' && q.options) {
+        if (type === 'multiple_choice' && q.options) {
           item.createItem.item.questionItem.question.choiceQuestion = {
             type: 'RADIO',
             options: q.options.map((opt: string) => ({ value: opt })),
@@ -176,7 +180,7 @@ export const createGoogleForm = async (quizJson: QuizJson) => {
           // Fix grading for multiple choice
           item.createItem.item.questionItem.question.grading.correctAnswers.answers = [{ value: String(q.answer) }];
 
-        } else if (q.type === 'true_false') {
+        } else if (type === 'true_false') {
           item.createItem.item.questionItem.question.choiceQuestion = {
             type: 'RADIO',
             options: [{ value: 'True' }, { value: 'False' }],
