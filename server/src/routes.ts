@@ -4,7 +4,7 @@ import { generateQuiz, generateDeck } from './services/gemini';
 import { createGoogleForm } from './services/googleForms';
 import { DEFAULT_SYSTEM_PROMPT } from './config/defaultPrompt';
 import { DEFAULT_DECK_PROMPT } from './config/deckPrompt';
-import { listDecks, buildSite, git } from './services/decks';
+import { listDecks, publishDeck, buildSite, git } from './services/decks';
 import pdfParse from 'pdf-parse';
 import fs from 'fs';
 import path from 'path';
@@ -284,8 +284,11 @@ router.get('/decks', (req, res) => {
 
 // Build the static site from the reviewed decks and push it. Only docs/ is
 // staged - a publish must never sweep up unrelated working-tree changes.
-router.post('/publish', (req, res) => {
+router.post('/publish/:id', (req, res) => {
   try {
+    // Publishing is per deck, from its preview, so a deck reaches a reader
+    // only after someone has opened it and looked at the cards.
+    publishDeck(req.params.id);
     const { decks, cards } = buildSite();
 
     git(['add', 'docs']);

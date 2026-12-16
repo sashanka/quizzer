@@ -57,10 +57,16 @@ export const loadDecks = (dir: string): SiteDeck[] => {
     .sort((a, b) => a.title.localeCompare(b.title));
 };
 
-export const build = (decksDir = path.join('output', 'decks'), outDir = path.join('..', 'docs')) => {
-  const decks = loadDecks(decksDir);
+export const build = (
+  decksDir = path.join('output', 'decks'),
+  outDir = path.join('..', 'docs'),
+  // Which decks reach the page is the caller's decision: the server passes
+  // published decks only, so an unreviewed deck is never rendered for a reader.
+  loader: (dir: string) => SiteDeck[] = loadDecks
+) => {
+  const decks = loader(decksDir);
   if (decks.length === 0) {
-    throw new Error(`No usable decks found in ${decksDir}. Generate one first.`);
+    throw new Error(`No published decks found in ${decksDir}. Publish one first.`);
   }
 
   fs.mkdirSync(outDir, { recursive: true });
