@@ -4,6 +4,13 @@ import { Upload, FileText, Check, Loader2, Link as LinkIcon, AlertCircle } from 
 import { cn } from '../lib/utils';
 
 type Mode = 'quiz' | 'flashcards';
+interface SkippedQuestion {
+  sectionIndex: number;
+  questionIndex: number;
+  question?: string;
+  reasons: string[];
+}
+
 
 export const QuizGenerator = ({ onDeckCreated }: { onDeckCreated?: () => void }) => {
   const [file, setFile] = useState<File | null>(null);
@@ -13,6 +20,8 @@ export const QuizGenerator = ({ onDeckCreated }: { onDeckCreated?: () => void })
   const [loading, setLoading] = useState(false);
   const [successUrl, setSuccessUrl] = useState<string | null>(null);
   const [deckResult, setDeckResult] = useState<{ title: string; cards: number } | null>(null);
+  const [skippedQuestions, setSkippedQuestions] = useState<SkippedQuestion[]>([]);
+  const [savedFilename, setSavedFilename] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -43,6 +52,8 @@ export const QuizGenerator = ({ onDeckCreated }: { onDeckCreated?: () => void })
     setMode(next);
     setError(null);
     setSuccessUrl(null);
+    setSkippedQuestions([]);
+    setSavedFilename(null);
     setDeckResult(null);
   };
 
@@ -64,6 +75,8 @@ export const QuizGenerator = ({ onDeckCreated }: { onDeckCreated?: () => void })
     setLoading(true);
     setError(null);
     setSuccessUrl(null);
+    setSkippedQuestions([]);
+    setSavedFilename(null);
     setDeckResult(null);
 
     const formData = new FormData();
@@ -79,6 +92,8 @@ export const QuizGenerator = ({ onDeckCreated }: { onDeckCreated?: () => void })
         },
       });
 
+      setSkippedQuestions(response.data.skippedQuestions || []);
+      setSavedFilename(response.data.filename || null);
       if (response.data.success) {
         if (mode === 'quiz') {
           setSuccessUrl(response.data.formUrl);
@@ -94,6 +109,10 @@ export const QuizGenerator = ({ onDeckCreated }: { onDeckCreated?: () => void })
       const serverMessage = axios.isAxiosError(err)
         ? (err.response?.data as { error?: string } | undefined)?.error
         : undefined;
+      if (axios.isAxiosError(err)) {
+        setSkippedQuestions(err.response?.data?.skippedQuestions || []);
+        setSavedFilename(err.response?.data?.filename || null);
+      }
       setError(
         serverMessage ||
           `Failed to generate ${mode === 'quiz' ? 'quiz' : 'flashcards'}. Please check backend logs/keys.`
@@ -211,6 +230,27 @@ export const QuizGenerator = ({ onDeckCreated }: { onDeckCreated?: () => void })
         <div className="p-4 bg-destructive/10 text-destructive rounded-md flex items-center gap-3">
           <AlertCircle className="w-5 h-5" />
           <p>{error}</p>
+        </div>
+      )}
+
+      {mode === 'quiz' && savedFilename && (
+        <p className="text-sm text-muted-foreground">
+          Saved quiz: <code>{savedFilename}</code>. You can correct this JSON and replay it.
+        </p>
+      )}
+
+      {skippedQuestions.length > 0 && (
+        <div role="status" className="p-4 border rounded-md space-y-2">
+          <h3 className="font-semibold">{skippedQuestions.length} question(s) skipped</h3>
+          <p className="text-sm">{successUrl ? 'The remaining valid questions were kept. Review these before replaying.' : 'Correct these questions in the saved JSON before replaying.'}</p>
+          <ul className="list-disc pl-5 text-sm space-y-2">
+            {skippedQuestions.map((item) => (
+              <li key={`${item.sectionIndex}:${item.questionIndex}`}>
+                Section {item.sectionIndex + 1}, question {item.questionIndex + 1}
+                {item.question ? `: ${item.question}` : ''} — {item.reasons.join('; ')}
+              </li>
+            ))}
+          </ul>
         </div>
       )}
 

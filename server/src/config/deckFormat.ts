@@ -1,4 +1,4 @@
-import { SchemaType, Schema } from "@google/generative-ai";
+import { Type as SchemaType, type Schema } from '@google/genai';
 
 // Flashcards are a different object from quiz questions: a card teaches by
 // forcing recall, so it carries no answer options to recognise from.

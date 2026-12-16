@@ -1,3 +1,5 @@
+import { saveQuizOutput } from './services/quizOutput';
+import { QuizValidationError } from './domain/quiz';
 import express from 'express';
 import multer from 'multer';
 import { generateQuiz, generateDeck } from './services/gemini';
@@ -169,16 +171,19 @@ router.post('/create-form-from-json', async (req, res) => {
     }
 
     const quizJson = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
-    const formUrl = await createGoogleForm(quizJson);
-    console.log('Google Form created from JSON:', formUrl);
-    res.json({ success: true, formUrl });
+    const result = await createGoogleForm(quizJson);
+    res.json({ success: true, filename, ...result });
   } catch (error) {
-    console.error('Error creating form from JSON:', error);
-    res.status(500).json({ error: toClientError(error, 'Failed to create Google Form') });
+    console.error('Error creating form from JSON:', error instanceof QuizValidationError ? error.message : error);
+    res.status(error instanceof QuizValidationError ? 400 : 500).json({
+      error: toClientError(error, 'Failed to create Google Form'), filename,
+      ...(error instanceof QuizValidationError ? { skippedQuestions: error.skippedQuestions } : {}),
+    });
   }
 });
 
 router.post('/generate-quiz', upload.single('file'), async (req, res) => {
+  let filename: string | undefined;
   try {
     const file = req.file;
     const { prompt } = req.body;
@@ -204,33 +209,18 @@ router.post('/generate-quiz', upload.single('file'), async (req, res) => {
     const quizJson = await generateQuiz(content, prompt);
     console.log('Quiz JSON generated successfully');
 
-    // Save JSON to file
-    try {
-      const outputDir = 'output';
-      if (!fs.existsSync(outputDir)) {
-        fs.mkdirSync(outputDir);
-      }
-
-      const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-      const safeTitle = (quizJson.title || 'untitled').replace(/[^a-z0-9]/gi, '_').toLowerCase();
-      const filename = `${outputDir}/${safeTitle}_${timestamp}.json`;
-
-      fs.writeFileSync(filename, JSON.stringify(quizJson, null, 2));
-      console.log(`Quiz JSON saved to ${filename}`);
-    } catch (fsError) {
-      console.error('Failed to save JSON file:', fsError);
-      // Don't block the response, just log the error
-    }
-
-    // 2. Create Google Form
-    const formUrl = await createGoogleForm(quizJson);
-    console.log('Google Form created:', formUrl);
-
-    res.json({ success: true, formUrl });
+    // Persist exactly what the provider returned before structural/question
+    // validation. Disk failures stop export rather than losing recoverable work.
+    filename = saveQuizOutput(quizJson);
+    const result = await createGoogleForm(quizJson);
+    res.json({ success: true, filename, ...result });
 
   } catch (error) {
-    console.error('Error processing request:', error);
-    res.status(500).json({ error: toClientError(error, 'Failed to generate quiz') });
+    console.error('Error processing request:', error instanceof QuizValidationError ? error.message : error);
+    res.status(error instanceof QuizValidationError ? 400 : 500).json({
+      error: toClientError(error, 'Failed to generate quiz'), filename,
+      ...(error instanceof QuizValidationError ? { skippedQuestions: error.skippedQuestions } : {}),
+    });
   }
 });
 

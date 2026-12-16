@@ -40,7 +40,7 @@ describe('Google Forms Service', () => {
     };
 
     const url = await createGoogleForm(quizJson);
-    expect(url).toBe('http://test-form');
+    expect(url).toEqual({ formUrl: 'http://test-form', skippedQuestions: [] });
   });
 });
 
@@ -126,19 +126,40 @@ describe('Google Forms Service - question type casing', () => {
     });
   });
 
-  it('still validates answers against options when the type is uppercase', async () => {
-    await createGoogleForm({
-      title: 'Casing Quiz',
-      sections: [{
-        questions: [{
-          type: 'MULTIPLE_CHOICE',
-          question: 'Answer is not among the options',
-          options: ['A', 'B'],
-          answer: 'Z',
-        }]
-      }]
-    });
-
+  it('fails before creating a form when the only question has an invalid key', async () => {
+    mockForms().create.mockClear();
+    await expect(createGoogleForm({
+      title: 'Casing Quiz', sections: [{ questions: [{
+        type: 'MULTIPLE_CHOICE', question: 'Bad key?', options: ['A', 'B'], answer: 'Z',
+      }] }],
+    })).rejects.toThrow('no valid questions');
+    expect(mockForms().create).not.toHaveBeenCalled();
     expect(itemsFrom(mockForms().batchUpdate)).toHaveLength(0);
+  });
+});
+
+describe('Forms validation reports', () => {
+  beforeEach(() => { mockForms().create.mockClear(); mockForms().batchUpdate.mockClear(); });
+  it('exports good questions and returns skipped positions and reasons', async () => {
+    const result = await createGoogleForm({
+      title: 'Quiz', sections: [{ questions: [
+        { type: 'MULTIPLE_CHOICE', question: 'Keep me?', options: ['A', 'B'], answer: 'A' },
+        { type: 'short_answer', question: 'No answer?', answer: '' },
+        { type: 'unknown', question: 'Unknown?', answer: 'A' },
+      ] }],
+    });
+    expect(result.formUrl).toBe('http://test-form');
+    expect(result.skippedQuestions.map(s => s.questionIndex)).toEqual([1, 2]);
+    expect(result.skippedQuestions.every(s => s.reasons.length > 0)).toBe(true);
+    const calls = JSON.stringify(mockForms().batchUpdate.mock.calls);
+    expect(calls).toContain('Keep me?');
+    expect(calls).not.toContain('No answer?');
+  });
+  it.each([{ title: 'Missing sections' }, { sections: [] }, {
+    title: 'All invalid', sections: [{ questions: [{ type: 'short_answer', question: 'Q?', answer: '' }] }],
+  }])('rejects structural/all-invalid input without Google calls %#', async input => {
+    await expect(createGoogleForm(input)).rejects.toThrow('Invalid quiz:');
+    expect(mockForms().create).not.toHaveBeenCalled();
+    expect(mockForms().batchUpdate).not.toHaveBeenCalled();
   });
 });
