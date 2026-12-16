@@ -26,8 +26,8 @@ provider calls produce actionable failures.
 - [ ] Limit files, extracted text, prompts, concurrency, and request duration.
 - [ ] Guarantee upload cleanup on failures; define output retention.
 - [ ] Remove token/content logging and secure OAuth setup with state validation.
-- [ ] If replay lands, constrain filenames/filesystem access, validate loaded
-      quizzes, and cover traversal and symlink cases.
+- [ ] Harden the existing replay route with filename/filesystem confinement,
+      loaded-quiz validation, and traversal/symlink regression tests.
 
 Acceptance: malformed input fails predictably, temporary files are cleaned up,
 and routine logs disclose neither credentials nor source content.
