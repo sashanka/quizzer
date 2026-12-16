@@ -26,3 +26,6 @@ yarn-error.log*
 .vscode
 *.swp
 *.swo
+
+# Generated decks (source material output, like server/output)
+server/output/decks
