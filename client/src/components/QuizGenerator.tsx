@@ -3,11 +3,16 @@ import axios from 'axios';
 import { Upload, FileText, Check, Loader2, Link as LinkIcon, AlertCircle } from 'lucide-react';
 import { cn } from '../lib/utils';
 
-export const QuizGenerator = () => {
+type Mode = 'quiz' | 'flashcards';
+
+export const QuizGenerator = ({ onDeckCreated }: { onDeckCreated?: () => void }) => {
   const [file, setFile] = useState<File | null>(null);
+  const [mode, setMode] = useState<Mode>('quiz');
   const [prompt, setPrompt] = useState('');
+  const [prompts, setPrompts] = useState<Record<Mode, string>>({ quiz: '', flashcards: '' });
   const [loading, setLoading] = useState(false);
   const [successUrl, setSuccessUrl] = useState<string | null>(null);
+  const [deckResult, setDeckResult] = useState<{ title: string; cards: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -16,9 +21,12 @@ export const QuizGenerator = () => {
     const fetchConfig = async () => {
       try {
         const response = await axios.get('http://localhost:3000/api/config');
-        if (response.data.defaultPrompt) {
-          setPrompt(response.data.defaultPrompt);
-        }
+        const loaded = {
+          quiz: response.data.defaultPrompt || '',
+          flashcards: response.data.deckPrompt || '',
+        };
+        setPrompts(loaded);
+        setPrompt(loaded.quiz);
       } catch (error) {
         console.error('Failed to fetch config:', error);
         // Fallback if needed, or leave empty
@@ -26,6 +34,17 @@ export const QuizGenerator = () => {
     };
     fetchConfig();
   }, []);
+
+  const switchMode = (next: Mode) => {
+    if (next === mode) return;
+    // Keep whatever the user edited in the mode they are leaving.
+    setPrompts((p) => ({ ...p, [mode]: prompt }));
+    setPrompt(prompts[next]);
+    setMode(next);
+    setError(null);
+    setSuccessUrl(null);
+    setDeckResult(null);
+  };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
@@ -45,24 +64,40 @@ export const QuizGenerator = () => {
     setLoading(true);
     setError(null);
     setSuccessUrl(null);
+    setDeckResult(null);
 
     const formData = new FormData();
     formData.append('file', file);
     formData.append('prompt', prompt);
 
+    const endpoint = mode === 'quiz' ? 'generate-quiz' : 'generate-deck';
+
     try {
-      const response = await axios.post('http://localhost:3000/api/generate-quiz', formData, {
+      const response = await axios.post(`http://localhost:3000/api/${endpoint}`, formData, {
         headers: {
           'Content-Type': 'multipart/form-data',
         },
       });
 
       if (response.data.success) {
-        setSuccessUrl(response.data.formUrl);
+        if (mode === 'quiz') {
+          setSuccessUrl(response.data.formUrl);
+        } else {
+          setDeckResult({
+            title: response.data.deck.title,
+            cards: response.data.deck.cards.length,
+          });
+        }
       }
     } catch (err) {
       console.error(err);
-      setError('Failed to generate quiz. Please check backend logs/keys.');
+      const serverMessage = axios.isAxiosError(err)
+        ? (err.response?.data as { error?: string } | undefined)?.error
+        : undefined;
+      setError(
+        serverMessage ||
+          `Failed to generate ${mode === 'quiz' ? 'quiz' : 'flashcards'}. Please check backend logs/keys.`
+      );
     } finally {
       setLoading(false);
     }
@@ -72,14 +107,48 @@ export const QuizGenerator = () => {
     <div className="w-full max-w-2xl mx-auto p-6 space-y-8">
       <div className="text-center space-y-2">
         <h1 className="text-4xl font-bold tracking-tight">Quizzer AI</h1>
-        <p className="text-muted-foreground">Turn your documents into Google Forms quizzes instantly.</p>
+        <p className="text-muted-foreground">
+          {mode === 'quiz'
+            ? 'Turn your documents into Google Forms quizzes instantly.'
+            : 'Turn your documents into flashcard decks for studying.'}
+        </p>
+      </div>
+
+      {/* What are you making? */}
+      <div className="flex justify-center">
+        <div className="inline-flex rounded-lg border bg-muted/30 p-1 gap-1">
+          {([
+            { id: 'quiz', label: 'Quiz', hint: 'Creates a Google Form' },
+            { id: 'flashcards', label: 'Flashcards', hint: 'Creates a study deck' },
+          ] as const).map((opt) => (
+            <button
+              key={opt.id}
+              onClick={() => switchMode(opt.id)}
+              title={opt.hint}
+              disabled={loading}
+              className={cn(
+                'px-4 py-2 rounded-md text-sm font-medium transition-colors',
+                mode === opt.id
+                  ? 'bg-background shadow-sm text-foreground'
+                  : 'text-muted-foreground hover:text-foreground',
+                loading && 'opacity-50 cursor-not-allowed'
+              )}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* Main Input Area */}
       <div className="flex flex-col rounded-xl border bg-card focus-within:ring-2 focus-within:ring-ring focus-within:border-primary overflow-hidden shadow-sm transition-all">
         <textarea
           className="w-full min-h-[400px] p-4 bg-transparent border-none resize-none focus:outline-none focus:ring-0 text-base leading-relaxed"
-          placeholder="Enter custom instructions or content for the quiz generation..."
+          placeholder={
+            mode === 'quiz'
+              ? 'Enter custom instructions or content for the quiz generation...'
+              : 'Enter custom instructions for the flashcard deck...'
+          }
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
         />
@@ -128,11 +197,11 @@ export const QuizGenerator = () => {
         {loading ? (
           <>
             <Loader2 className="w-6 h-6 animate-spin" />
-            Generating Quiz...
+            {mode === 'quiz' ? 'Generating Quiz...' : 'Generating Flashcards...'}
           </>
         ) : (
           <>
-            Generate Quiz
+            {mode === 'quiz' ? 'Generate Quiz' : 'Generate Flashcards'}
           </>
         )}
       </button>
@@ -142,6 +211,28 @@ export const QuizGenerator = () => {
         <div className="p-4 bg-destructive/10 text-destructive rounded-md flex items-center gap-3">
           <AlertCircle className="w-5 h-5" />
           <p>{error}</p>
+        </div>
+      )}
+
+      {deckResult && (
+        <div className="p-6 bg-green-500/10 border border-green-500/20 rounded-lg space-y-3">
+          <div className="flex items-center gap-3 text-green-700 dark:text-green-400">
+            <div className="p-2 bg-green-500/20 rounded-full">
+              <Check className="w-5 h-5" />
+            </div>
+            <h3 className="font-semibold text-lg">Deck Created</h3>
+          </div>
+          <p className="text-sm text-muted-foreground ml-1">
+            <span className="font-medium text-foreground">{deckResult.title}</span> — {deckResult.cards} cards.
+            Preview it before publishing.
+          </p>
+          <button
+            onClick={onDeckCreated}
+            className="ml-1 inline-flex items-center gap-2 px-4 py-2 rounded-md bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 transition-colors"
+          >
+            Preview deck
+            <LinkIcon className="w-4 h-4" />
+          </button>
         </div>
       )}
 

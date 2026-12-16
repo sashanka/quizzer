@@ -6,7 +6,7 @@ labels: ''
 assignees: ''
 ---
 
-Search existing issues, open PRs, and docs/ROADMAP.md first.
+Search existing issues, open PRs, and ROADMAP.md first.
 
 **Problem**
 Who encounters the problem, and what are they trying to do?

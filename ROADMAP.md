@@ -5,11 +5,14 @@ Inspect active PRs before starting an overlapping change.
 
 ## 1. Reliable integrations
 
-- [ ] Coordinate with [PR #1](https://github.com/sashanka/quizzer/pull/1):
-      failure surfacing, flashcards, JSON replay, and a model-ID change.
+- [x] Surface Forms failures and provide saved-JSON replay (merged PR #1).
+- [x] Preserve case-insensitive question type matching (merged PR #5).
+- [x] Generate and preview decks, and publish individually reviewed decks
+      through the static GitHub Pages site (merged PRs #7, #9 and #10).
 - [ ] Migrate to the maintained Gemini SDK and configurable supported model.
 - [ ] Validate quiz structure, question types, option uniqueness, and answer keys
-      before any form creation; report rejected output explicitly.
+      before form creation; preserve valid questions and report every skipped
+      question with reasons. Save parsed output first so errors remain replayable.
 - [ ] Handle form publication and responder access explicitly.
 - [ ] Verify success/failure with mocks and separately with live APIs using
       synthetic content and operator-owned credentials.
@@ -41,7 +44,9 @@ credentials, and PRs show meaningful automated results.
 
 ## 4. Assessment quality and participation
 
-- [ ] General-purpose generation settings replacing curriculum-specific defaults.
+- [x] Make the default quiz prompt material-agnostic (merged PR #8).
+- [ ] Expose generation settings for audience, scope and quantity; the current
+      default still assumes above-average 5th-grade learners.
 - [ ] Preview/edit questions and answers before export or publication.
 - [ ] Evaluate fidelity, accuracy, duplicates, and coverage using redistributable
       fixtures when prompts or models change.

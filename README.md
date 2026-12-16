@@ -1,6 +1,7 @@
 # Quizzer
 
-Generate Google Forms quizzes from PDF and TXT source material using Gemini.
+Generate Google Forms quizzes and flashcard study decks from PDF and TXT source
+material using Gemini.
 The client uses React/TypeScript; the server uses Express/TypeScript.
 
 **Status: experimental.** Intended for trusted local use by one operator.
@@ -59,7 +60,7 @@ GOOGLE_REFRESH_TOKEN=
 
 **Credential limitation:** the current OAuth callback displays and logs the
 refresh token. Keep setup local and private. Never attach callback screenshots
-or logs to issues. Secure setup is tracked in the [roadmap](docs/ROADMAP.md).
+or logs to issues. Secure setup is tracked in the [roadmap](ROADMAP.md).
 
 In another terminal, from the repository root:
 
@@ -69,8 +70,30 @@ npm run dev
 ```
 
 Open `http://localhost:5173`, attach a PDF or TXT file, and edit the instructions
-to match your material. The existing default prompt targets a specific
-curriculum; it is not a general-purpose template.
+to match your material. The quiz prompt is material-agnostic and currently targets
+above-average 5th-grade learners. Edit it for a different audience or scope.
+
+## Flashcard decks and publishing
+
+Choose **Flashcards** in the generator to create a deck, then open its preview.
+New decks remain pending until you publish that individual deck. The preview
+lists pending decks; published decks appear on the public study site.
+
+Publishing rebuilds `docs/index.html` from all published decks, stages `docs/`,
+commits changes, and pushes the **current Git branch** to `origin`. The site is
+reported live only when publishing from `main`. A topic-branch push is not a
+live deployment. Configure Git identity, push access, and GitHub Pages to serve
+`main`'s `docs/` directory before publishing from your own clone/fork.
+
+Use a clean Git index before publishing: the commit command can include changes
+already staged, and pushing sends other unpushed commits on that branch too.
+Published cards contain the source-derived questions and answers; review their
+content before making it public. Generating and previewing do not publish.
+
+To retry Forms export without another model call, send a saved quiz filename to
+`POST /api/create-form-from-json`. Saved quizzes live under `server/output/`.
+The route is currently a trusted local-operator utility; filename confinement
+still needs hardening. Do not expose it as a public file-reading API.
 
 ## Developer checks
 
@@ -94,21 +117,22 @@ interactive demo. See [CONTRIBUTING.md](CONTRIBUTING.md).
 | --- | --- |
 | `client/src/components/QuizGenerator.tsx` | Upload and generation UI |
 | `server/src/routes.ts` | HTTP routes, uploads, OAuth setup |
-| `server/src/services/` | Gemini generation and Google Forms export |
+| `server/src/services/` | Quiz/deck generation, Forms export, deck state and scheduling |
+| `server/src/site/` | Public flashcard site generation |
+| `docs/` | GitHub Pages root; generated public study site |
 | `server/src/config/` | Instructions, output schema, environment configuration |
 | `server/schemas/` | Additional output schema representation |
-| `server/output/` | Committed sample outputs; runtime also writes here |
+| `server/output/` | Saved quiz JSON; generated decks under `output/decks/` |
 
-Read [architecture and data handling](docs/ARCHITECTURE.md) before changing the
+Read [architecture and data handling](ARCHITECTURE.md) before changing the
 request flow.
 
 ## Known limitations
 
 - The configured Gemini SDK/model needs modernization. Installation and mocked
   unit tests do not verify that the selected model is available.
-- Forms errors on `main` can return a placeholder success URL.
-  [PR #1](https://github.com/sashanka/quizzer/pull/1) proposes a fix and additional
-  features; they are not default-branch behavior until merged.
+- Forms failures are surfaced as errors. External failures can still leave a
+  partially created form; saved JSON can be replayed after correcting the issue.
 - Verify generated forms' publication state and responder access.
 - There is no application-level authentication, quota, or explicit upload-size
   limit. Do not expose the server publicly.
@@ -121,7 +145,7 @@ request flow.
   Production packaging is not provided.
 
 These are planned improvements, not completed safeguards. See the
-[roadmap and release acceptance criteria](docs/ROADMAP.md).
+[roadmap and release acceptance criteria](ROADMAP.md).
 
 ## Help and contributions
 

@@ -37,6 +37,10 @@ maintainer.
   Forms and can reproduce source content.
 - Current code logs model output, logs/displays the OAuth setup refresh token,
   and retains generated JSON locally. Upload cleanup is not guaranteed on failure.
+- Publishing a deck writes public site content, commits the staged index, and
+  pushes the current branch using the operator's Git credentials. Use a clean
+  index and review source-derived cards before publishing.
+- The replay route reads saved JSON; path confinement still needs hardening.
 - Browser file filters do not replace server validation.
 
-See the [roadmap](docs/ROADMAP.md) for safeguards that remain to be implemented.
+See the [roadmap](ROADMAP.md) for safeguards that remain to be implemented.
